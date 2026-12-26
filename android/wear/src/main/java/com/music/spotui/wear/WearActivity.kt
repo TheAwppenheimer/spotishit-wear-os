@@ -15,6 +15,11 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.wear.ambient.AmbientLifecycleObserver
+import com.music.spotui.wear.ui.AmbientNowPlayingScreen
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
@@ -37,13 +42,30 @@ class WearActivity : ComponentActivity() {
 
     /** A page the tile asked for ("recognize"), opened once. */
     private val requested = mutableStateOf<String?>(null)
+    private var ambient by mutableStateOf(false)
+    private var ambientTime by mutableLongStateOf(System.currentTimeMillis())
+    private val ambientObserver by lazy {
+        AmbientLifecycleObserver(this, mainExecutor, object : AmbientLifecycleObserver.AmbientLifecycleCallback {
+            override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
+                ambientTime = System.currentTimeMillis()
+                ambient = true
+            }
+            override fun onUpdateAmbient() { ambientTime = System.currentTimeMillis() }
+            override fun onExitAmbient() { ambient = false }
+        })
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycle.addObserver(ambientObserver)
         PhoneLink.start(this)
         // An activity that comes back has its pages already; the one of the tile would open a second time.
         if (savedInstanceState == null) requested.value = intent?.getStringExtra(EXTRA_ROUTE)
         setContent {
+            if (ambient) {
+                AmbientNowPlayingScreen(ambientTime)
+                return@setContent
+            }
             WearTheme {
                 val nav = rememberSwipeDismissableNavController()
                 val route = requested.value

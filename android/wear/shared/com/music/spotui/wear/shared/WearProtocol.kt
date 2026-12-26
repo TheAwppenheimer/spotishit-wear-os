@@ -91,6 +91,9 @@ object WearProtocol {
         const val REPEAT = "repeat"
         /** `seek:<ms>`. */
         const val SEEK = "seek:"
+        /** Adjust the phone media volume by one system step. */
+        const val VOLUME_UP = "volume:up"
+        const val VOLUME_DOWN = "volume:down"
         /** `row:<index>`: play that row of the queue. */
         const val ROW = "row:"
         /** The watch becomes the speaker; the phone pauses and keeps the queue. */

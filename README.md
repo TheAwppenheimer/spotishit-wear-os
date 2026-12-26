@@ -123,6 +123,16 @@ GitHub does not host release builds. To use your own build, see
   the TV, so the TV needs no setup.
 - Settings, themes, extensions and play order sync between devices.
 
+### Wear OS companion
+- A native Compose watch app that uses SpotiShit's existing phone bridge and keeps playback on the
+  phone.
+- On Now Playing, double-tap play/pause to switch the rotating bezel between five-second seeking
+  and media-volume steps.
+- Includes round-screen Now Playing layouts, artwork reveal, long-text marquee, and a dim ambient
+  view with clock, track and artist.
+- See [Wear OS companion notes](docs/wear-companion.md) for the communication boundary, build
+  instructions and current verification status.
+
 ### More
 - AI playlists and a DJ mode with vibe, energy and mood controls.
 - Several accounts with per-account profiles.
@@ -178,6 +188,7 @@ flowchart LR
 | Module | Purpose |
 | --- | --- |
 | [`android/app`](android/app) | The application. `mobile` and `tv` flavors with per-ABI splits. |
+| [`android/wear`](android/wear) | Wear OS companion, tile, and the shared phone/watch protocol. |
 | [`android/spotify`](android/spotify) | Catalog and metadata client. |
 | [`android/innertube`](android/innertube) | Metadata client for compatible services. |
 | [`android/http`](android/http) | The small JSON client that both metadata clients use, on top of OkHttp. |
