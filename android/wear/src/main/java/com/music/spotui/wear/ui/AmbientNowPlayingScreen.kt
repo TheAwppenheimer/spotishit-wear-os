@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.wear.compose.material3.Text
 import com.music.spotui.wear.PhoneLink
+import com.music.spotui.wear.R
 
 /** Ambient entry fades artwork to black. The steady display uses sparse, dim text. */
 @Composable
@@ -107,7 +109,7 @@ fun AmbientNowPlayingScreen(clock: Long) {
             ) { track ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = track.first.ifEmpty { "Nothing playing" },
+                        text = track.first.ifEmpty { stringResource(R.string.nothing_playing) },
                         color = Color(0xFF888888),
                         fontSize = 12.sp,
                         maxLines = 2,

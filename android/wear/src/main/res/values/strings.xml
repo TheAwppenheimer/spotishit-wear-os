@@ -50,6 +50,8 @@
     <string name="pause">Pause</string>
     <string name="play">Play</string>
     <string name="next">Next</string>
+    <string name="volume">Volume</string>
+    <string name="seek">Seek</string>
     <string name="unlike">Remove from Liked Songs</string>
     <string name="like">Add to Liked Songs</string>
     <string name="queue">Queue</string>
