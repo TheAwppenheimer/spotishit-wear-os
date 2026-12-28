@@ -22,6 +22,7 @@ import androidx.wear.ambient.AmbientLifecycleObserver
 import com.music.spotui.wear.ui.AmbientNowPlayingScreen
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -62,53 +63,58 @@ class WearActivity : ComponentActivity() {
         // An activity that comes back has its pages already; the one of the tile would open a second time.
         if (savedInstanceState == null) requested.value = intent?.getStringExtra(EXTRA_ROUTE)
         setContent {
+            // Both outlive the ambient view, which takes the pages off the screen: waking the watch
+            // returns to the page that was open, as it was left.
+            val nav = rememberSwipeDismissableNavController()
+            val pages = rememberSaveableStateHolder()
             if (ambient) {
                 AmbientNowPlayingScreen(ambientTime)
                 return@setContent
             }
-            WearTheme {
-                val nav = rememberSwipeDismissableNavController()
-                val route = requested.value
-                LaunchedEffect(route) {
-                    if (route == ROUTE_RECOGNIZE) {
-                        nav.navigate("recognize?auto=true")
-                        requested.value = null
+            pages.SaveableStateProvider("pages") {
+                WearTheme {
+                    val route = requested.value
+                    LaunchedEffect(route) {
+                        if (route == ROUTE_RECOGNIZE) {
+                            nav.navigate("recognize?auto=true")
+                            requested.value = null
+                        }
                     }
-                }
-                SwipeDismissableNavHost(navController = nav, startDestination = "now") {
-                    composable("now") {
-                        NowPlayingScreen(
-                            onQueue = { nav.navigate("queue") },
-                            onMore = { nav.navigate("more") },
-                            onOutput = { nav.navigate("output") },
-                        )
-                    }
-                    composable("queue") {
-                        QueueScreen(onPicked = { nav.popBackStack("now", inclusive = false) })
-                    }
-                    composable("more") {
-                        MoreScreen(
-                            onLibrary = { nav.navigate(libraryRoute(WearProtocol.ROOT, getString(R.string.your_library))) },
-                            onRecognize = { nav.navigate("recognize?auto=true") },
-                            onOutput = { nav.navigate("output") },
-                        )
-                    }
-                    composable("output") {
-                        OutputScreen(onDone = { nav.popBackStack("now", inclusive = false) })
-                    }
-                    composable("recognize?auto={auto}") { entry ->
-                        RecognizeScreen(
-                            autoStart = entry.arguments?.getString("auto") == "true",
-                            onPlayed = { nav.popBackStack("now", inclusive = false) },
-                        )
-                    }
-                    composable("library/{id}/{title}") { entry ->
-                        LibraryScreen(
-                            id = entry.arguments?.getString("id").orEmpty(),
-                            title = entry.arguments?.getString("title").orEmpty().trim(),
-                            onOpen = { id, title -> nav.navigate(libraryRoute(id, title)) },
-                            onPlayed = { nav.popBackStack("now", inclusive = false) },
-                        )
+                    SwipeDismissableNavHost(navController = nav, startDestination = "now") {
+                        composable("now") {
+                            NowPlayingScreen(
+                                onQueue = { nav.navigate("queue") },
+                                onMore = { nav.navigate("more") },
+                                onOutput = { nav.navigate("output") },
+                            )
+                        }
+                        composable("queue") {
+                            QueueScreen(onPicked = { nav.popBackStack("now", inclusive = false) })
+                        }
+                        composable("more") {
+                            MoreScreen(
+                                onLibrary = { nav.navigate(libraryRoute(WearProtocol.ROOT, getString(R.string.your_library))) },
+                                onRecognize = { nav.navigate("recognize?auto=true") },
+                                onOutput = { nav.navigate("output") },
+                            )
+                        }
+                        composable("output") {
+                            OutputScreen(onDone = { nav.popBackStack("now", inclusive = false) })
+                        }
+                        composable("recognize?auto={auto}") { entry ->
+                            RecognizeScreen(
+                                autoStart = entry.arguments?.getString("auto") == "true",
+                                onPlayed = { nav.popBackStack("now", inclusive = false) },
+                            )
+                        }
+                        composable("library/{id}/{title}") { entry ->
+                            LibraryScreen(
+                                id = entry.arguments?.getString("id").orEmpty(),
+                                title = entry.arguments?.getString("title").orEmpty().trim(),
+                                onOpen = { id, title -> nav.navigate(libraryRoute(id, title)) },
+                                onPlayed = { nav.popBackStack("now", inclusive = false) },
+                            )
+                        }
                     }
                 }
             }

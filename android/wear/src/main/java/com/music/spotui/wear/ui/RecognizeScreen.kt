@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,13 +91,16 @@ fun RecognizeScreen(autoStart: Boolean, onPlayed: () -> Unit) {
     val scope = rememberCoroutineScope()
     var phase by remember { mutableStateOf<Phase>(Phase.Idle) }
     var level by remember { mutableFloatStateOf(0f) }
-    var run by remember { mutableIntStateOf(if (autoStart && Recognizer.hasPermission(context)) 1 else 0) }
+    // Listens by itself once: the page also comes back when the watch wakes from ambient mode.
+    var autoStarted by rememberSaveable { mutableStateOf(false) }
+    var run by remember { mutableIntStateOf(if (autoStart && !autoStarted && Recognizer.hasPermission(context)) 1 else 0) }
     var sending by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) run++ else phase = Phase.Empty(context.getString(R.string.needs_microphone))
     }
     LaunchedEffect(run) {
         if (run == 0) return@LaunchedEffect
+        autoStarted = true
         phase = Phase.Busy(searching = false)
         val outcome = Recognizer.recognize(
             context,

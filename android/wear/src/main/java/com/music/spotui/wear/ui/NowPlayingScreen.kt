@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -97,7 +98,7 @@ fun NowPlayingScreen(onQueue: () -> Unit, onMore: () -> Unit, onOutput: () -> Un
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val focus = remember { FocusRequester() }
-    var volumeMode by remember { mutableStateOf(false) }
+    var volumeMode by rememberSaveable { mutableStateOf(false) }
     var reveal by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     var dragStartReveal by remember { mutableFloatStateOf(0f) }
