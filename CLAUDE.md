@@ -1,6 +1,6 @@
 # Claude Code handoff
 
-This is the SpotiShit source repository with the Wear OS companion work in the current branch. Start by reading `docs/wear-companion.md` and `docs/wear-companion-audit.md`, then inspect the source diff before making changes.
+This is the SpotiShit source repository with the Wear OS companion work in the current branch. Start by reading `docs/wear-companion.md`, then inspect the source diff before making changes.
 
 ## Product constraints
 

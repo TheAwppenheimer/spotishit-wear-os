@@ -6,7 +6,7 @@ This repository extends SpotiShit's existing native Wear OS companion for a Sams
 
 The phone and watch use the existing Wear OS Data Layer bridge and the shared protocol in `android/wear/shared/com/music/spotui/wear/shared/WearProtocol.kt`. The phone-side implementation is in `android/app/src/mobile/java/com/music/spotui/wear/WearBridge.kt`. This is distinct from the encrypted phone-to-TV local-network protocol and from the plugin AIDL API.
 
-The bridge already publishes Now Playing metadata, position, playback status, like/shuffle/repeat state, artwork, connection state, and a bounded queue window. It accepts transport, seek, like, shuffle, repeat, queue-row selection, and output handoff commands. The existing watch also supports browsing/search through the phone's media browser. The initial source-level assessment and known protocol gaps are in [the pre-implementation audit](wear-companion-audit.md).
+The bridge already publishes Now Playing metadata, position, playback status, like/shuffle/repeat state, artwork, connection state, and a bounded queue window. It accepts transport, seek, like, shuffle, repeat, queue-row selection, and output handoff commands. The existing watch also supports browsing/search through the phone's media browser.
 
 ## Current watch experience
 
@@ -33,4 +33,4 @@ The current source changes were built as a release variant and installed during 
 
 ## Distribution
 
-This checkout includes SpotiShit source under the repository's AGPL-3.0 license and retains its license and third-party notices. Review the root `LICENSE`, `NOTICE.md`, `licenses/`, and shipped dependency inventory before distributing a build. The initial audit discusses source availability, signing, reused code, trademarks, and content-provider rights; it is not a legal clearance.
+This checkout includes SpotiShit source under the repository's AGPL-3.0 license and retains its license and third-party notices. Review the root `LICENSE`, `NOTICE.md`, `licenses/`, and shipped dependency inventory before distributing a build. Source availability, signing, reused code, trademarks and content-provider rights all need their own review.
