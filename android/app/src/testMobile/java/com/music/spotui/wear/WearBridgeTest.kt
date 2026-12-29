@@ -16,10 +16,12 @@ import android.content.ContextWrapper
 import android.os.Looper
 import android.os.PowerManager
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.media3.common.MediaItem
 import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.metrolist.spotify.models.SpotifyInternalToken
 import com.music.spotui.MyApplication
+import com.music.spotui.auto.CarIds
 import com.music.spotui.data.api.LikeQueue
 import com.music.spotui.data.api.SpotifySession
 import com.music.spotui.data.api.SpotifyTokenProvider
@@ -28,8 +30,12 @@ import com.music.spotui.data.preferences.isSongLiked
 import com.music.spotui.di.CurrentSongState
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.di.TrackRepeat
+import com.music.spotui.stream.PlaybackQueue
+import com.music.spotui.stream.SleepTimer
 import com.music.spotui.wear.shared.WearProtocol
 import java.time.Duration
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,6 +147,92 @@ class WearBridgeTest {
         WearHook.playbackChanged()
         main.idle()
         assertFalse("a word from the player ends the rest", WearBridge.isResting)
+    }
+
+    @Test
+    fun songsAreMovedAndRemovedAfterTheSongTheWatchShows() {
+        state.replaceQueueByUser((1..6).map(::song))
+        state.updateSongState("", song(1).title, song(1).singer, false, 1, 0, "Album")
+        send(WearProtocol.Command.WATCH_ENDED + 0)
+        assertEquals("the watch plays the second song", listOf(0, 2, 2, 2, 2), groups())
+
+        assertTrue(edit(WearProtocol.Request.QUEUE_MOVE, 4, song(5), to = 2))
+        assertEquals(listOf(1, 2, 5, 3, 4, 6), order())
+        assertTrue(edit(WearProtocol.Request.QUEUE_REMOVE, 3, song(3)))
+        assertEquals(listOf(1, 2, 5, 4, 6), order())
+
+        assertFalse("another song is there by now", edit(WearProtocol.Request.QUEUE_REMOVE, 3, song(3)))
+        assertFalse("the song the watch plays", edit(WearProtocol.Request.QUEUE_REMOVE, 1, song(2)))
+        assertFalse("before the song the watch plays", edit(WearProtocol.Request.QUEUE_MOVE, 3, song(4), to = 1))
+        assertFalse("past the end", edit(WearProtocol.Request.QUEUE_MOVE, 3, song(4), to = 5))
+        assertEquals(listOf(1, 2, 5, 4, 6), order())
+    }
+
+    @Test
+    fun songsAddedByHandStayTogether() {
+        state.replaceQueueByUser((1..4).map(::song))
+        state.updateSongState("", song(1).title, song(1).singer, false, 1, 0, "Album")
+        PlaybackQueue.enqueueAll(state, listOf(song(7), song(8), song(9)))
+        send(WearProtocol.Command.SPEAKER_PHONE + "0:0")
+        assertEquals(listOf(1, 7, 8, 9, 2, 3, 4), order())
+        assertEquals(listOf(0, 1, 1, 1, 2, 2, 2), groups())
+
+        assertTrue(edit(WearProtocol.Request.QUEUE_MOVE, 3, song(9), to = 1))
+        assertFalse("into the other part", edit(WearProtocol.Request.QUEUE_MOVE, 3, song(8), to = 4))
+        assertTrue(edit(WearProtocol.Request.QUEUE_MOVE, 6, song(4), to = 4))
+        assertTrue(edit(WearProtocol.Request.QUEUE_REMOVE, 2, song(7)))
+        assertEquals(listOf(1, 9, 8, 4, 2, 3), order())
+        assertEquals("the song that plays stays", 0, state.songIndex.value)
+    }
+
+    @Test
+    fun theSleepTimerIsSetAndReported() {
+        send(WearProtocol.Command.SLEEP + "15")
+        assertEquals(SleepTimer.MINUTES, published.getInt(WearProtocol.Now.SLEEP))
+        assertTrue(published.getLong(WearProtocol.Now.SLEEP_LEFT_MS) in 895_000L..900_000L)
+        send(WearProtocol.Command.SLEEP + "+5")
+        assertTrue(published.getLong(WearProtocol.Now.SLEEP_LEFT_MS) in 1_195_000L..1_200_000L)
+        send(WearProtocol.Command.SLEEP + "song")
+        assertEquals(SleepTimer.END_OF_SONG, published.getInt(WearProtocol.Now.SLEEP))
+        send(WearProtocol.Command.SLEEP + "off")
+        assertEquals(SleepTimer.OFF, published.getInt(WearProtocol.Now.SLEEP))
+        send(WearProtocol.Command.SLEEP + "-3")
+        assertEquals(SleepTimer.OFF, SleepTimer.mode())
+    }
+
+    @Test
+    fun aCountdownAloneIsNotAnUpdate() {
+        send(WearProtocol.Command.SLEEP + "15")
+        val first = published
+        send(WearProtocol.Command.HELLO)
+        published = DataMap()
+        WearBridge.ensure(context)
+        shadowOf(Looper.getMainLooper()).idle()
+        published = DataMap()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(8))
+        assertTrue("nothing was sent for the seconds that passed", published.isEmpty)
+        assertEquals(SleepTimer.MINUTES, first.getInt(WearProtocol.Now.SLEEP))
+        SleepTimer.off(context)
+    }
+
+    @Test
+    fun pinnedPlaylistsComeFirst() {
+        val lists = listOf("a", "b", "c").map { MediaItem.Builder().setMediaId(CarIds.playlist(it)).build() }
+        val rows = WearBridge.pinnedFirst(lists, listOf("artist:x", "entry:c", "entry:gone", "entry:a"))
+        assertEquals(listOf("c" to true, "a" to true, "b" to false), rows.map { CarIds.parsePlaylist(it.first.mediaId) to it.second })
+    }
+
+    private fun order() = state.queue.value.map { it.id }
+
+    /** The part of the queue of each row the watch was sent. */
+    private fun groups(): List<Int> {
+        val rows = JSONArray(published.getString(WearProtocol.Now.QUEUE))
+        return List(rows.length()) { rows.getJSONObject(it).optInt(WearProtocol.QueueRow.GROUP) }
+    }
+
+    private fun edit(kind: String, row: Int, song: SongsModel, to: Int = -1): Boolean {
+        val request = JSONObject().put("kind", kind).put("row", row).put("to", to).put("trackId", song.spotifyTrackId).put("title", song.title)
+        return QueueEdits.of(state, published.getInt(WearProtocol.Now.ROW)).apply(request)
     }
 
     private fun song(id: Int) =

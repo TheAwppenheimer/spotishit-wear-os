@@ -85,4 +85,12 @@ class FollowTest {
         assertFalse("two states that crossed", supersedes(held - 500, held))
         assertTrue("a clock set back by a year", supersedes(held - 31_536_000_000L, held))
     }
+
+    @Test
+    fun theMusicFadesBeforeTheSleepTimerEnds() {
+        assertEquals(1f, sleepVolume(25_000L, 20_000L))
+        assertEquals(0.25f, sleepVolume(10_000L, 20_000L))
+        assertEquals(0f, sleepVolume(0L, 20_000L))
+        assertEquals("the fade is turned off", 1f, sleepVolume(0L, 0L))
+    }
 }

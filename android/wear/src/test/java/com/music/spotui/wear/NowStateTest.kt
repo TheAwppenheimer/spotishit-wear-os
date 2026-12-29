@@ -13,6 +13,7 @@ package com.music.spotui.wear
 
 import com.google.android.gms.wearable.DataMap
 import com.music.spotui.wear.shared.WearProtocol
+import com.music.spotui.wear.ui.clockText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,6 +36,26 @@ class NowStateTest {
         map.putFloat(WearProtocol.Now.SPEED, 1.5f)
         val now = NowState(playing = true, positionMs = 10_000L, positionAtMs = 1_000L, durationMs = 3_600_000L, speed = PhoneLink.parse(map).speed)
         assertEquals(40_000L, now.positionNow(21_000L))
+    }
+
+    @Test
+    fun aPhoneWithoutTheNewFunctionsIsNotAskedForThem() {
+        val map = DataMap()
+        assertFalse(PhoneLink.parse(map).edits)
+        assertEquals(NowState.SLEEP_OFF, PhoneLink.parse(map).sleep())
+        map.putInt(WearProtocol.Now.VERSION, WearProtocol.Now.EDITS)
+        assertTrue(PhoneLink.parse(map).edits)
+    }
+
+    @Test
+    fun theSleepTimerCountsDownOnTheWatch() {
+        val now = NowState(positionAtMs = 1_000L, sleepMode = NowState.SLEEP_TIME, sleepLeftMs = 60_000L)
+        assertEquals(40_000L, now.sleepLeft(21_000L))
+        assertEquals(NowState.SLEEP_TIME, now.sleep(21_000L))
+        assertEquals("over before the phone says so", NowState.SLEEP_OFF, now.sleep(61_000L))
+        assertEquals("has no time", NowState.SLEEP_SONG, now.copy(sleepMode = NowState.SLEEP_SONG).sleep(90_000L))
+        assertEquals("0:05", clockText(5_100L))
+        assertEquals("1:02:45", clockText(3_765_000L))
     }
 
     @Test

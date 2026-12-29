@@ -35,11 +35,13 @@ import com.music.spotui.wear.ui.OutputScreen
 import com.music.spotui.wear.ui.QueueScreen
 import com.music.spotui.wear.ui.RecognizeScreen
 import com.music.spotui.wear.ui.SearchScreen
+import com.music.spotui.wear.ui.ShortcutsScreen
+import com.music.spotui.wear.ui.SleepScreen
 import com.music.spotui.wear.ui.WearTheme
 
 /**
- * Spotishit on the watch: Now Playing, the queue, lyrics, search, the phone's library, the output
- * choice and song recognition. A swipe from the left goes back, as everywhere on Wear OS.
+ * Spotishit on the watch: Now Playing, the queue, lyrics, search, playlists, the phone's library,
+ * the output choice, the sleep timer and song recognition. A swipe from the left goes back, as everywhere on Wear OS.
  */
 class WearActivity : ComponentActivity() {
 
@@ -97,12 +99,16 @@ class WearActivity : ComponentActivity() {
                             MoreScreen(
                                 onSearch = { nav.navigate("search") },
                                 onLyrics = { nav.navigate("lyrics") },
+                                onPlaylists = { nav.navigate("playlists") },
+                                onSleep = { nav.navigate("sleep") },
                                 onLibrary = { nav.navigate(libraryRoute(WearProtocol.ROOT, getString(R.string.your_library))) },
                                 onRecognize = { nav.navigate("recognize?auto=true") },
                                 onOutput = { nav.navigate("output") },
                             )
                         }
                         composable("lyrics") { LyricsScreen() }
+                        composable("playlists") { ShortcutsScreen(onPlayed = { nav.popBackStack("now", inclusive = false) }) }
+                        composable("sleep") { SleepScreen(onDone = { nav.popBackStack() }) }
                         composable("search") {
                             SearchScreen(
                                 onOpen = { id, title -> nav.navigate(libraryRoute(id, title)) },

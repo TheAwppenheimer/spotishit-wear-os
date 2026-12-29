@@ -67,6 +67,17 @@ object WearProtocol {
         const val ACCENT = "accent"
         const val CONNECTED = "connected"
         const val STAMP = "stamp"
+        /** What the phone app understands beyond the first protocol: [EDITS] or more; missing from older ones. */
+        const val VERSION = "v"
+        /** The sleep timer: 0 off, 1 a time, 2 the end of the song. */
+        const val SLEEP = "sleep"
+        /** What was left of a sleep timer with a time at [POSITION_AT]. */
+        const val SLEEP_LEFT_MS = "sleepLeft"
+        /** How long the music fades out before the sleep timer stops it. */
+        const val SLEEP_FADE_MS = "sleepFade"
+
+        /** The [VERSION] from which the phone has the sleep timer, queue edits and shortcuts. */
+        const val EDITS = 1
     }
 
     /** Keys of one queue row in [Now.QUEUE]. */
@@ -77,6 +88,11 @@ object WearProtocol {
         const val ARTIST = "a"
         const val ALBUM = "al"
         const val DURATION_MS = "d"
+        /**
+         * The part of the queue the song is in: 1 for songs added by hand, 2 for the list that plays.
+         * A song moves within its part only. Missing for a song that cannot be moved or removed.
+         */
+        const val GROUP = "g"
     }
 
     /** Command messages; a value after a colon is the command's argument. */
@@ -108,6 +124,8 @@ object WearProtocol {
         const val WATCH_REPEATED = "watch:repeated"
         /** `watch:state:<playing 0|1>:<ms>`: the watch's own play state while it is the speaker. */
         const val WATCH_STATE = "watch:state:"
+        /** `sleep:<minutes>`, `sleep:+<minutes>` for more time, `sleep:song` or `sleep:off`. */
+        const val SLEEP = "sleep:"
         /** Sent when the watch app opens, so the phone publishes a fresh state. */
         const val HELLO = "hello"
         /**
@@ -125,6 +143,17 @@ object WearProtocol {
         const val SEARCH = "search"
         const val RECOGNIZE = "recognize"
         const val PLAY_RECOGNIZED = "playRecognized"
+        /**
+         * Removes the song at `row` of the queue. `trackId` and `title` name the song the watch
+         * showed there: the answer has `ok` false when another one has taken its place.
+         */
+        const val QUEUE_REMOVE = "queueRemove"
+        /** Moves the song at `row`, named as for [QUEUE_REMOVE], to the row `to`. */
+        const val QUEUE_MOVE = "queueMove"
+        /** Liked Songs and the playlists, with the ones pinned in the phone's library first. */
+        const val SHORTCUTS = "shortcuts"
+        /** Plays the whole list `item`, in random order when shuffle is on. */
+        const val PLAY_LIST = "playList"
         /**
          * The lyrics of the song named by `trackId`, `title`, `artist`, `album` and `durationMs`;
          * the answer has the fields in [Lyrics]. A phone app without it answers with an `error`.
