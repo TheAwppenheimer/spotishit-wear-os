@@ -29,7 +29,7 @@ The watch and phone variants share application identity and Data Layer expectati
 
 ## Verification status
 
-The watch UI was written against Spotishit 2.1 to 2.2, and a release variant of that version was installed on the target watch during development. It has since been moved to 2.3.0, where the Now Playing screen keeps 2.3.0's translations, small-watch scaling and progress ring. The overlay with the clock over the revealed cover was missing from the original change and was written anew from the way it is called.
+The watch UI was written against Spotishit 2.1 to 2.2, and a release variant of that version was installed on the target watch during development. It has since been moved to 2.3.0, where the Now Playing screen keeps 2.3.0's translations, small-watch scaling and progress ring.
 
 The 2.3.0 version has not been run on a watch. Check the bezel steps, ambient timeout, cover reveal, marquee and frame rate there before publishing a release build. No performance claim is made here.
 

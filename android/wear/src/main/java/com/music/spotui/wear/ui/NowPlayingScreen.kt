@@ -59,7 +59,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -80,7 +79,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TimeText
 import com.music.spotui.wear.NowState
 import com.music.spotui.wear.PhoneLink
 import com.music.spotui.wear.R
@@ -340,24 +338,6 @@ private fun SpeakerChip(text: String, onWatch: Boolean, tone: Color, modifier: M
         WearIcon(if (onWatch) WearIcons.Watch else WearIcons.Phone, if (onWatch) tone else WearColors.TextDim, 12.dp)
         Spacer(Modifier.width(4.dp))
         Text(text, color = if (onWatch) tone else WearColors.TextDim, fontFamily = Montserrat, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/**
- * The time over the revealed cover, or over a note when the song has none. A tap brings the controls
- * back, as a swipe up does.
- */
-@Composable
-private fun CoverClockOverlay(modifier: Modifier, hasArtwork: Boolean, onClose: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            // A dark edge at the top, so the time reads on a light cover.
-            .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.6f), 0.25f to Color.Transparent))
-            .clickable(interactionSource = null, indication = null, onClick = onClose),
-    ) {
-        if (!hasArtwork) WearIcon(WearIcons.Note, WearColors.TextDim, 48.dp)
-        TimeText()
     }
 }
 
