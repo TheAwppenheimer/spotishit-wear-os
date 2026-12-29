@@ -27,6 +27,7 @@
     <string name="no_results">No match found</string>
     <string name="lyrics">Lyrics</string>
     <string name="lyrics_detail">Sing along</string>
+    <string name="keep_screen_on">Keep the screen on</string>
     <string name="no_lyrics">No lyrics for this song yet</string>
     <string name="library_detail">Home, playlists, albums</string>
     <string name="whats_this_song">What\'s this song?</string>

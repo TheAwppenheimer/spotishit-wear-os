@@ -41,6 +41,7 @@ import androidx.wear.input.RemoteInputIntentHelper
 import androidx.wear.input.wearableExtender
 import com.music.spotui.wear.PhoneLink
 import com.music.spotui.wear.R
+import com.music.spotui.wear.WatchSettings
 import com.music.spotui.wear.playback.WatchSpeaker
 import com.music.spotui.wear.shared.WearProtocol
 import kotlinx.coroutines.launch
@@ -240,7 +241,7 @@ private fun EntriesScreen(
     }
 }
 
-/** Search, lyrics, library, recognition, output, shuffle and repeat. */
+/** Search, lyrics, library, recognition, output, shuffle, repeat and whether lyrics keep the screen on. */
 @Composable
 fun MoreScreen(onSearch: () -> Unit, onLyrics: () -> Unit, onLibrary: () -> Unit, onRecognize: () -> Unit, onOutput: () -> Unit) {
     val context = LocalContext.current
@@ -278,6 +279,15 @@ fun MoreScreen(onSearch: () -> Unit, onLyrics: () -> Unit, onLibrary: () -> Unit
                 icon = WearIcons.Repeat,
                 selected = now.repeat != 0,
             ) { PhoneLink.command(context, WearProtocol.Command.REPEAT) }
+        }
+        item {
+            val stayOn by WatchSettings.lyricsScreenOn(context).collectAsState()
+            ListRow(
+                title = stringResource(R.string.keep_screen_on),
+                subtitle = stringResource(R.string.lyrics) + " · " + stringResource(if (stayOn) R.string.on else R.string.off),
+                icon = WearIcons.Watch,
+                selected = stayOn,
+            ) { WatchSettings.setLyricsScreenOn(context, !stayOn) }
         }
     }
 }

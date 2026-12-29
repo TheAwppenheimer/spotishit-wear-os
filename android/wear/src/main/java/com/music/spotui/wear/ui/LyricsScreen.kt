@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +36,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onPreRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +52,7 @@ import com.music.spotui.wear.PhoneLink
 import com.music.spotui.wear.QueueEntry
 import com.music.spotui.wear.R
 import com.music.spotui.wear.WatchLyrics
+import com.music.spotui.wear.WatchSettings
 import com.music.spotui.wear.playback.WatchSpeaker
 import com.music.spotui.wear.shared.WearProtocol
 import kotlinx.coroutines.delay
@@ -89,6 +92,9 @@ fun LyricsScreen() {
         }
         val shown = lyrics
         if (shown != null && shown.lines.isNotEmpty()) {
+            val stayOn by WatchSettings.lyricsScreenOn(context).collectAsState()
+            // Paused music lets the display go dark, so forgotten lyrics do not drain the battery.
+            if (stayOn && (if (onWatch) speaker.playing else now.playing)) KeepScreenOn()
             Lines(
                 title = song.title,
                 lyrics = shown,
@@ -111,6 +117,16 @@ fun LyricsScreen() {
                 }
             }
         }
+    }
+}
+
+/** Keeps the display from dimming while it is on the page. */
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 }
 
