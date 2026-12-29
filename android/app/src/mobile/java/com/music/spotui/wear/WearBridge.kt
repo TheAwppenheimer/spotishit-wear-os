@@ -17,6 +17,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -59,6 +60,7 @@ import com.music.spotui.ui.notification.PlaybackService
 import com.music.spotui.wear.shared.WearProtocol
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.Executors
@@ -516,6 +518,11 @@ object WearBridge {
             text == WearProtocol.Command.PAUSE -> if (speaker == "phone") SongPlayer.pause()
             text == WearProtocol.Command.NEXT -> if (speaker == "watch") moveWatch(+1) else withBrowser { it.seekToNext() }
             text == WearProtocol.Command.PREVIOUS -> if (speaker == "watch") moveWatch(-1) else withBrowser { it.seekToPrevious() }
+            text == WearProtocol.Command.VOLUME_UP || text == WearProtocol.Command.VOLUME_DOWN -> {
+                val audio = app.getSystemService(AudioManager::class.java)
+                val direction = if (text == WearProtocol.Command.VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                audio?.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+            }
             text == WearProtocol.Command.LIKE -> like(state)
             text == WearProtocol.Command.SHUFFLE -> custom(ACTION_SHUFFLE)
             text == WearProtocol.Command.REPEAT -> custom(ACTION_REPEAT)
@@ -690,6 +697,7 @@ object WearBridge {
             playByName(request.optString("title"), request.optString("artist"))
             JSONObject().put("ok", true)
         }
+        WearProtocol.Request.LYRICS -> WearLyrics.answer(app, request)
         else -> JSONObject().put("error", Lang.t("Unknown request"))
     }
 
@@ -717,8 +725,9 @@ object WearBridge {
 
     private suspend fun search(query: String): List<MediaItem> {
         if (query.isBlank()) return emptyList()
-        val browser = connected() ?: return emptyList()
-        val result = withTimeoutOrNull(25_000L) { browser.getSearchResult(query, 0, 60, null).await() } ?: return emptyList()
+        // A search that could not run is a failure on the watch, not a search that found nothing.
+        val browser = connected() ?: throw IOException("No playback session")
+        val result = withTimeoutOrNull(25_000L) { browser.getSearchResult(query, 0, 60, null).await() } ?: throw IOException("No answer")
         return result.value.orEmpty()
     }
 

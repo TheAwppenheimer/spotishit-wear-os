@@ -17,8 +17,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +72,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
@@ -88,6 +91,7 @@ fun WearIcon(icon: ImageVector, tint: Color, size: Dp, modifier: Modifier = Modi
 }
 
 /** A round button with an icon, which a screen reader reads as [label]; [filled] gives it the accent colour. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RoundButton(
     icon: ImageVector,
@@ -98,6 +102,8 @@ fun RoundButton(
     accent: Color = WearColors.Accent,
     tint: Color = WearColors.Text,
     enabled: Boolean = true,
+    onDoubleClick: (() -> Unit)? = null,
+    subLabel: String? = null,
 ) {
     val background = when {
         filled -> accent
@@ -109,21 +115,36 @@ fun RoundButton(
             .size(size)
             .clip(CircleShape)
             .background(background)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .let { modifier ->
+                if (onDoubleClick == null) modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+                else modifier.combinedClickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick, onDoubleClick = onDoubleClick)
+            }
             .semantics { contentDescription = label },
     ) {
-        WearIcon(icon, if (filled) WearColors.OnAccent else tint.copy(alpha = if (enabled) 1f else 0.4f), size * 0.5f)
+        val iconTint = if (filled) WearColors.OnAccent else tint.copy(alpha = if (enabled) 1f else 0.4f)
+        if (subLabel == null) {
+            WearIcon(icon, iconTint, size * 0.5f)
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                WearIcon(icon, iconTint, size * 0.40f)
+                Text(subLabel, color = iconTint, fontSize = 8.sp, maxLines = 1)
+            }
+        }
     }
 }
 
 /** A screen with the time at the top and a scrolling list in the middle. */
 @Composable
-fun ListScreen(title: String, content: ScalingLazyListScope.() -> Unit) {
-    val state = rememberScalingLazyListState()
+fun ListScreen(
+    title: String,
+    modifier: Modifier = Modifier,
+    state: ScalingLazyListState = rememberScalingLazyListState(),
+    content: ScalingLazyListScope.() -> Unit,
+) {
     Box(Modifier.fillMaxSize().background(WearColors.Black)) {
         ScalingLazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 28.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {

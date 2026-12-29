@@ -16,7 +16,7 @@ package com.music.spotui.wear.shared
  *
  * - The phone publishes the playing song as one data item at [NOW_PATH] (fields in [Now]).
  * - The watch sends short commands as messages to [COMMAND_PATH] (values in [Command]).
- * - Requests that need an answer (lists, a pick, a recognition) go to [REQUEST_PATH] as JSON with
+ * - Requests that need an answer (lists, a pick, a recognition, lyrics) go to [REQUEST_PATH] as JSON with
  *   an `id`; the phone answers on [REPLY_PATH] with the same `id`.
  * - When the watch is the speaker it reads the song's audio from the phone over a channel opened
  *   on [STREAM_PATH]: one request line of JSON, then the phone writes an HTTP/1.1 response with the
@@ -91,6 +91,9 @@ object WearProtocol {
         const val REPEAT = "repeat"
         /** `seek:<ms>`. */
         const val SEEK = "seek:"
+        /** Adjust the phone media volume by one system step. */
+        const val VOLUME_UP = "volume:up"
+        const val VOLUME_DOWN = "volume:down"
         /** `row:<index>`: play that row of the queue. */
         const val ROW = "row:"
         /** The watch becomes the speaker; the phone pauses and keeps the queue. */
@@ -122,6 +125,22 @@ object WearProtocol {
         const val SEARCH = "search"
         const val RECOGNIZE = "recognize"
         const val PLAY_RECOGNIZED = "playRecognized"
+        /**
+         * The lyrics of the song named by `trackId`, `title`, `artist`, `album` and `durationMs`;
+         * the answer has the fields in [Lyrics]. A phone app without it answers with an `error`.
+         */
+        const val LYRICS = "lyrics"
+    }
+
+    /** Fields of the answer to [Request.LYRICS]. A song without lyrics has no [LINES]. */
+    object Lyrics {
+        /** True when every line has its time. */
+        const val SYNCED = "synced"
+        /** JSON array of the lines, in order. */
+        const val LINES = "lines"
+        const val TEXT = "t"
+        /** When the line starts in the song, with the listener's timing already counted in. */
+        const val START_MS = "ms"
     }
 
     /** The root of the library tree the watch browses; the same tree the car shows. */

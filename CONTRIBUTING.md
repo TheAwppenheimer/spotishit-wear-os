@@ -1,5 +1,8 @@
 # Contributing to Spotishit
 
+> This repository is an unofficial fork for the [Wear OS app](README.md). The guide below is the original
+> project's; its issue forms and reviews belong to [obeliskbots/spotishit](https://github.com/obeliskbots/spotishit).
+
 Thank you for helping improve Spotishit. This guide explains how the project is organised and what
 a contribution needs before it can be merged.
 

@@ -1,5 +1,8 @@
 # Security Policy
 
+> This repository is an unofficial fork for the [Wear OS app](README.md). The policy below is the original
+> project's. Report problems in Spotishit itself to [obeliskbots/spotishit](https://github.com/obeliskbots/spotishit).
+
 ## Supported versions
 
 Security fixes are made for the newest release published at
