@@ -31,4 +31,4 @@ For device work, check `adb devices -l` first because the watch's wireless debug
 
 ## Current state
 
-The Now Playing screen has double-tap bezel-mode switching, five-second seek detents, media-volume detents, long-text marquee, cover reveal, and an ambient view with clock and metadata. The target watch has run a development build of an earlier version, before the move to Spotishit 2.3.0. Recheck on-device behavior and ambient timing before making performance or release-readiness claims. See `docs/wear-companion.md` for details and limitations.
+The Now Playing screen has double-tap bezel-mode switching, five-second seek detents, media-volume detents, long-text marquee, cover reveal, and an ambient view with clock and metadata. More leads to lyrics that follow the song and to search. The target watch has run a development build of an earlier version, before the move to Spotishit 2.3.0. Recheck on-device behavior and ambient timing before making performance or release-readiness claims. See `docs/wear-companion.md` for details and limitations.
