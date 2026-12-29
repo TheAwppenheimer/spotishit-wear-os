@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
@@ -134,12 +135,16 @@ fun RoundButton(
 
 /** A screen with the time at the top and a scrolling list in the middle. */
 @Composable
-fun ListScreen(title: String, content: ScalingLazyListScope.() -> Unit) {
-    val state = rememberScalingLazyListState()
+fun ListScreen(
+    title: String,
+    modifier: Modifier = Modifier,
+    state: ScalingLazyListState = rememberScalingLazyListState(),
+    content: ScalingLazyListScope.() -> Unit,
+) {
     Box(Modifier.fillMaxSize().background(WearColors.Black)) {
         ScalingLazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 28.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {

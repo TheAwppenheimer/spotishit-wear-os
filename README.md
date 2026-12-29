@@ -128,6 +128,7 @@ GitHub does not host release builds. To use your own build, see
   phone.
 - On Now Playing, double-tap play/pause to switch the rotating bezel between five-second seeking
   and media-volume steps.
+- Lyrics that follow the song (tap a line to go there), and search by keyboard or voice.
 - Includes round-screen Now Playing layouts, artwork reveal, long-text marquee, and a dim ambient
   view with clock, track and artist.
 - See [Wear OS companion notes](docs/wear-companion.md) for the communication boundary, build

@@ -22,6 +22,12 @@
     <string name="nothing_here">Nothing here yet</string>
     <string name="starting_on_phone">Starting on your phone…</string>
     <string name="your_library">Your library</string>
+    <string name="search">Search</string>
+    <string name="search_detail">What do you want to listen to?</string>
+    <string name="no_results">No match found</string>
+    <string name="lyrics">Lyrics</string>
+    <string name="lyrics_detail">Sing along</string>
+    <string name="no_lyrics">No lyrics for this song yet</string>
     <string name="library_detail">Home, playlists, albums</string>
     <string name="whats_this_song">What\'s this song?</string>
     <string name="recognize_detail">Listen and find it</string>
