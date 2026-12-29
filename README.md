@@ -42,6 +42,12 @@ If you want the music player itself and have no use for the watch changes, get t
 - **Lyrics.** Timed lyrics follow the song, and a tap on a line goes there. The screen stays on while
   they play, which can be turned off under More.
 - **Search.** Type or dictate on the watch, then play what the phone finds.
+- **Queue editing.** In Up next, tap Edit and then a song to move it to the top, up or down, or to
+  remove it.
+- **Playlist shortcuts.** Start a playlist with one tap under More > Playlists. The ones pinned in the
+  phone's library come first.
+- **Sleep timer.** Stop the music after a set time or at the end of the song, also when the watch
+  itself plays the sound.
 - **Cover reveal.** Pull down on Now Playing to see the artwork with a clock.
 - **Ambient view.** A dim clock with the title and artist when the watch goes to sleep. Waking it
   returns to the page that was open.
@@ -61,8 +67,6 @@ app is built together with the phone app and works only with it.
 This is work in progress. The current version builds and passes its watch tests, but has not yet been
 tried on a real watch. Still to check there: bezel steps, lyrics timing, the ambient view and battery
 use.
-
-Not built yet: removing and reordering songs in the queue, playlist shortcuts, and a sleep timer.
 
 ## Building
 

@@ -76,6 +76,9 @@ public final class SleepTimer {
         void reset() { near = false; }
     }
 
+    /** How long the music fades out before the timer stops it. */
+    public static long fadeMs(Context c) { return Tune.fadeSeconds(c) * 1000L; }
+
     /** A clock text such as 12:05 for [ms]. */
     public static String clock(long ms) { return Tune.clock(ms); }
 }

@@ -49,6 +49,8 @@ data class QueueEntry(
     val artist: String,
     val album: String,
     val durationMs: Long,
+    /** The part of the queue it can be moved in and removed from, or 0 (see [WearProtocol.QueueRow.GROUP]). */
+    val group: Int = 0,
 )
 
 /** The phone's playing song and player state, as last published by the phone. */
@@ -78,7 +80,23 @@ data class NowState(
     /** False until the phone has published once. */
     val known: Boolean = false,
     val stamp: Long = 0L,
+    /** What the phone app understands (see [WearProtocol.Now.VERSION]). */
+    val version: Int = 0,
+    /** The sleep timer as published; see [sleep] for whether it still runs. */
+    val sleepMode: Int = SLEEP_OFF,
+    /** What was left of the sleep timer at [positionAtMs]. */
+    val sleepLeftMs: Long = 0L,
+    val sleepFadeMs: Long = 0L,
 ) {
+    /** True when the phone has the sleep timer, queue edits and shortcuts for the watch. */
+    val edits: Boolean get() = version >= WearProtocol.Now.EDITS
+
+    /** The time until the sleep timer with a time stops the music. */
+    fun sleepLeft(nowMs: Long = System.currentTimeMillis()): Long = (sleepLeftMs - (nowMs - positionAtMs)).coerceAtLeast(0L)
+
+    /** [SLEEP_OFF], [SLEEP_TIME] or [SLEEP_SONG]. A time that is over counts as off, also before the phone says so. */
+    fun sleep(nowMs: Long = System.currentTimeMillis()): Int = if (sleepMode == SLEEP_TIME && sleepLeft(nowMs) <= 0L) SLEEP_OFF else sleepMode
+
     /** True when the watch plays the sound. */
     val onWatch: Boolean get() = speaker == "watch"
 
@@ -90,6 +108,12 @@ data class NowState(
         if (!moving || positionAtMs <= 0L) return positionMs
         val moved = positionMs + ((nowMs - positionAtMs) * speed).toLong()
         return if (durationMs > 0L) moved.coerceIn(0L, durationMs) else moved.coerceAtLeast(0L)
+    }
+
+    companion object {
+        const val SLEEP_OFF = 0
+        const val SLEEP_TIME = 1
+        const val SLEEP_SONG = 2
     }
 }
 
@@ -292,6 +316,7 @@ object PhoneLink {
                     artist = row.optString(WearProtocol.QueueRow.ARTIST),
                     album = row.optString(WearProtocol.QueueRow.ALBUM),
                     durationMs = row.optLong(WearProtocol.QueueRow.DURATION_MS),
+                    group = row.optInt(WearProtocol.QueueRow.GROUP),
                 )
             }
         }
@@ -320,6 +345,10 @@ object PhoneLink {
             accent = map.getInt(WearProtocol.Now.ACCENT),
             known = true,
             stamp = map.getLong(WearProtocol.Now.STAMP),
+            version = map.getInt(WearProtocol.Now.VERSION),
+            sleepMode = map.getInt(WearProtocol.Now.SLEEP),
+            sleepLeftMs = map.getLong(WearProtocol.Now.SLEEP_LEFT_MS),
+            sleepFadeMs = map.getLong(WearProtocol.Now.SLEEP_FADE_MS),
         )
     }
 

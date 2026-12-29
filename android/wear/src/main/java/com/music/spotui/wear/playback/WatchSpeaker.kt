@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -86,6 +87,13 @@ internal fun rowsStillHeld(held: List<QueueEntry>, queue: List<QueueEntry>): Lis
 internal fun nextStillHeld(after: List<QueueEntry>, next: List<QueueEntry>): Int =
     after.zip(next).takeWhile { (held, there) -> held.isStill(there) }.size
 
+/** The volume with [leftMs] to go before the sleep timer stops the music, which fades out over [fadeMs] as on the phone. */
+internal fun sleepVolume(leftMs: Long, fadeMs: Long): Float {
+    if (fadeMs <= 0L || leftMs >= fadeMs) return 1f
+    val share = leftMs.coerceAtLeast(0L) / fadeMs.toFloat()
+    return share * share
+}
+
 /**
  * Plays the phone's queue on the watch's own speaker or Bluetooth headphones.
  *
@@ -102,6 +110,9 @@ object WatchSpeaker {
     private const val MAX_FAILURES_IN_A_ROW = 3
     /** "Repeat once" in [NowState.repeat]. */
     private const val REPEAT_ONCE = 2
+    private const val SLEEP_STEP_MS = 250L
+    /** The phone's sleep timer and the watch's end within this time of each other. */
+    private const val SLEEP_CROSSING_MS = 3_000L
 
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -121,6 +132,10 @@ object WatchSpeaker {
     /** True after a song that could not play; the one after it starts at its beginning. */
     private var afterFailure = false
     private var started = false
+    /** Follows the sleep timer while the watch is the speaker; the phone's own can stop only the phone. */
+    private var sleeping: Job? = null
+    /** When the sleep timer with a time ends, on the watch's clock; 0 without one. */
+    private var sleepEndsAt = 0L
 
     /** The player, created by [WatchPlaybackService]; null while the service is not running. */
     fun player(): ExoPlayer? = player
@@ -155,6 +170,7 @@ object WatchSpeaker {
     fun destroyed() {
         watching?.cancel()
         watching = null
+        endSleep()
         player?.removeListener(listener)
         player?.release()
         player = null
@@ -205,6 +221,7 @@ object WatchSpeaker {
 
     private fun stop() {
         started = false
+        endSleep()
         player?.stop()
         player?.clearMediaItems()
         held.clear()
@@ -236,6 +253,7 @@ object WatchSpeaker {
             }
             return
         }
+        followSleep(now)
         val rows = rowsStillHeld(held, now.queue)
         val answer = follow(now, reportedRow, rows, rows.getOrNull(p.currentMediaItemIndex), started, p.playbackState == Player.STATE_ENDED)
         if (answer == Follow.NOTHING) return
@@ -250,6 +268,49 @@ object WatchSpeaker {
             }
             else -> extend(now)
         }
+    }
+
+    /** Fades out and stops the watch's own player when the sleep timer of [now] ends. */
+    private fun followSleep(now: NowState) {
+        val p = player ?: return
+        val ending = sleepEndsAt > 0L && sleepEndsAt - System.currentTimeMillis() < SLEEP_CROSSING_MS
+        endSleep()
+        val mode = now.sleep()
+        if (mode == NowState.SLEEP_OFF) {
+            // The phone's timer ran out a moment before the watch's.
+            if (ending) p.pause()
+            return
+        }
+        p.pauseAtEndOfMediaItems = mode == NowState.SLEEP_SONG
+        if (mode == NowState.SLEEP_TIME) sleepEndsAt = System.currentTimeMillis() + now.sleepLeft()
+        sleeping = scope.launch {
+            while (true) {
+                val left = if (mode == NowState.SLEEP_TIME) {
+                    sleepEndsAt - System.currentTimeMillis()
+                } else {
+                    p.duration.takeIf { it != C.TIME_UNSET }?.let { it - p.currentPosition } ?: Long.MAX_VALUE
+                }
+                if (mode == NowState.SLEEP_TIME && left <= 0L) break
+                p.volume = sleepVolume(left, now.sleepFadeMs)
+                delay((left - now.sleepFadeMs).coerceIn(SLEEP_STEP_MS, 5_000L))
+            }
+            p.pause()
+            slept()
+        }
+    }
+
+    /** The sleep timer has stopped the music. */
+    private fun slept() {
+        endSleep()
+        app?.let { PhoneLink.command(it, WearProtocol.Command.SLEEP + "off") }
+    }
+
+    private fun endSleep() {
+        sleeping?.cancel()
+        sleeping = null
+        sleepEndsAt = 0L
+        player?.volume = 1f
+        player?.pauseAtEndOfMediaItems = false
     }
 
     /** Loads the queue from the phone's row, at the phone's position when the watch takes over. */
@@ -327,8 +388,14 @@ object WatchSpeaker {
             publish()
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) slept()
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED && started) {
+            // The sleep timer stops the last song at its end too; that asks for no other song.
+            val slept = player?.let { it.pauseAtEndOfMediaItems && !it.playWhenReady } == true
+            if (playbackState == Player.STATE_ENDED && started && !slept) {
                 currentRow()?.let { row ->
                     reportedRow = row
                     app?.let { PhoneLink.command(it, WearProtocol.Command.WATCH_ENDED + row) }

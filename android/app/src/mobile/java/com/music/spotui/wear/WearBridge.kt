@@ -42,8 +42,10 @@ import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.google.common.util.concurrent.ListenableFuture
+import com.music.spotui.auto.CarIds
 import com.music.spotui.cast.CastMediaServer
 import com.music.spotui.data.api.SpotifySync
+import com.music.spotui.data.entity.LibraryEntry
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.preferences.LikeToggle
 import com.music.spotui.data.preferences.isSongLiked
@@ -53,10 +55,13 @@ import com.music.spotui.downloads.DownloadSources
 import com.music.spotui.drive.DriveSongs
 import com.music.spotui.local.PlaylistFiles
 import com.music.spotui.stream.Lang
+import com.music.spotui.stream.SleepTimer
 import com.music.spotui.tvsync.PhoneStreamRelay
 import com.music.spotui.tvsync.TvLanHttp
 import com.music.spotui.tvsync.TvSyncSnapshotBuilder
 import com.music.spotui.ui.notification.PlaybackService
+import com.music.spotui.ui.screens.LibraryPins
+import com.music.spotui.ui.screens.LibraryUiItem
 import com.music.spotui.wear.shared.WearProtocol
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -109,8 +114,11 @@ object WearBridge {
     private const val AFTER_COMMAND_MS = 250L
     private const val BROWSER_IDLE_MS = 120_000L
     private const val PICK_REDIRECT_MS = 20_000L
+    private const val MAX_SLEEP_MINUTES = 600
+    private const val SHORTCUTS = 40
     private const val COVER_RETRY_MAX_MS = 60_000L
     private const val REST_AFTER_MS = 30_000L
+    private const val SLEEP_STEADY_MS = 1_500L
 
     // The playback session's custom commands for like, shuffle and repeat (the values of
     // SessionButtons.ACTION_LIKE, ACTION_SHUFFLE and ACTION_REPEAT), as the media notification sends them.
@@ -143,6 +151,8 @@ object WearBridge {
     private var lastLoading = false
     private var lastSpeed = 1f
     private var lastStamp = 0L
+    /** When the sleep timer ends, on the clock since boot; kept steady between two readings. */
+    private var sleepEnd = 0L
 
     /** Whether the watch app counts the position with the published speed, and not while a song loads. */
     private var watchCounts = false
@@ -281,6 +291,12 @@ object WearBridge {
         watchPositionMs = lastPosition
         watchPositionAt = lastPublishAt
         Log.i(TAG, "The watch is still the speaker at row $watchRow")
+        // The sleep timer ended with the process, but the listener still counts on it.
+        val left = last.getLong(WearProtocol.Now.SLEEP_LEFT_MS) - (SystemClock.elapsedRealtime() - lastPublishAt)
+        when (last.getInt(WearProtocol.Now.SLEEP)) {
+            SleepTimer.MINUTES -> if (left > 0L) SleepTimer.start(app, ((left + 59_999L) / 60_000L).toInt())
+            SleepTimer.END_OF_SONG -> SleepTimer.endOfSong(app)
+        }
     }
 
     private val tick = object : Runnable {
@@ -341,8 +357,17 @@ object WearBridge {
     private fun signature(state: CurrentSongState, shown: SongsModel?): String = listOf(
         speaker, watchPlaying, shownRow(state), state.songId.value, state.title.value, state.playingState.value,
         state.preparingState.value, isLiked(state, shown), state.shuffle.value, state.trackRepeat.value.ordinal,
-        shownRows(state).hashCode(), cover?.uri, speed(),
+        shownRows(state).hashCode(), cover?.uri, speed(), sleepMark(),
     ).joinToString("|")
+
+    /** The sleep timer as a text that stays the same while the timer only counts down. */
+    private fun sleepMark(): String {
+        val mode = SleepTimer.mode()
+        if (mode != SleepTimer.MINUTES) return "$mode"
+        val end = SystemClock.elapsedRealtime() + SleepTimer.remainingMs()
+        if (abs(end - sleepEnd) > SLEEP_STEADY_MS) sleepEnd = end
+        return "$mode@$sleepEnd"
+    }
 
     private fun shownRow(state: CurrentSongState): Int = if (speaker == "watch") watchRow else state.songIndex.value
 
@@ -368,6 +393,7 @@ object WearBridge {
 
     private fun publish(state: CurrentSongState, shown: SongsModel?, position: Long, playing: Boolean) {
         val row = shownRow(state)
+        val edits = QueueEdits.of(state, row)
         val request = PutDataMapRequest.create(WearProtocol.NOW_PATH)
         val map = request.dataMap
         map.putString(WearProtocol.Now.TITLE, shown?.title ?: state.title.value)
@@ -395,7 +421,8 @@ object WearBridge {
                     .put(WearProtocol.QueueRow.TITLE, song.title)
                     .put(WearProtocol.QueueRow.ARTIST, song.singer)
                     .put(WearProtocol.QueueRow.ALBUM, song.album)
-                    .put(WearProtocol.QueueRow.DURATION_MS, song.durationMs),
+                    .put(WearProtocol.QueueRow.DURATION_MS, song.durationMs)
+                    .apply { edits.group(row.coerceAtLeast(0) + index).takeIf { it > 0 }?.let { put(WearProtocol.QueueRow.GROUP, it) } },
             )
         }
         map.putString(WearProtocol.Now.QUEUE, rows.toString())
@@ -411,6 +438,10 @@ object WearBridge {
     private fun send(request: PutDataMapRequest) {
         lastStamp = maxOf(System.currentTimeMillis(), lastStamp + 1)
         request.dataMap.putLong(WearProtocol.Now.STAMP, lastStamp)
+        request.dataMap.putInt(WearProtocol.Now.VERSION, WearProtocol.Now.EDITS)
+        request.dataMap.putInt(WearProtocol.Now.SLEEP, SleepTimer.mode())
+        request.dataMap.putLong(WearProtocol.Now.SLEEP_LEFT_MS, if (SleepTimer.mode() == SleepTimer.MINUTES) SleepTimer.remainingMs() else 0L)
+        request.dataMap.putLong(WearProtocol.Now.SLEEP_FADE_MS, SleepTimer.fadeMs(app))
         remember(request, 0L)
         nowItem.publish(request)
     }
@@ -526,6 +557,7 @@ object WearBridge {
             text == WearProtocol.Command.LIKE -> like(state)
             text == WearProtocol.Command.SHUFFLE -> custom(ACTION_SHUFFLE)
             text == WearProtocol.Command.REPEAT -> custom(ACTION_REPEAT)
+            text.startsWith(WearProtocol.Command.SLEEP) -> sleep(text.removePrefix(WearProtocol.Command.SLEEP))
             text.startsWith(WearProtocol.Command.SEEK) -> {
                 val ms = text.removePrefix(WearProtocol.Command.SEEK).toLongOrNull() ?: return
                 if (speaker == "phone") SongPlayer.seekTo(ms)
@@ -589,6 +621,17 @@ object WearBridge {
         }
         check()
         checkSoon()
+    }
+
+    private fun sleep(choice: String) {
+        val minutes = choice.toIntOrNull() ?: 0
+        when {
+            choice == "off" -> SleepTimer.off(app)
+            choice == "song" -> SleepTimer.endOfSong(app)
+            minutes !in 1..MAX_SLEEP_MINUTES -> Unit
+            choice.startsWith("+") -> SleepTimer.extend(minutes)
+            else -> SleepTimer.start(app, minutes)
+        }
     }
 
     /** Moves the watch's row by [step]; at the end of the list the watch stops unless the list repeats. */
@@ -684,9 +727,7 @@ object WearBridge {
         WearProtocol.Request.CHILDREN -> items(children(request.optString("parent", WearProtocol.ROOT)))
         WearProtocol.Request.SEARCH -> items(search(request.optString("query")))
         WearProtocol.Request.PLAY -> {
-            val id = request.optString("item")
-            if (speaker == "watch") pickRedirectUntil = SystemClock.elapsedRealtime() + PICK_REDIRECT_MS
-            connected()?.setMediaItems(listOf(MediaItem.Builder().setMediaId(id).build()))
+            playItem(request.optString("item"))
             JSONObject().put("ok", true)
         }
         WearProtocol.Request.RECOGNIZE -> withContext(Dispatchers.IO) {
@@ -698,7 +739,54 @@ object WearBridge {
             JSONObject().put("ok", true)
         }
         WearProtocol.Request.LYRICS -> WearLyrics.answer(app, request)
+        WearProtocol.Request.QUEUE_REMOVE, WearProtocol.Request.QUEUE_MOVE -> {
+            val state = SongPlayer.currentState()
+            val done = state != null && QueueEdits.of(state, shownRow(state)).apply(request)
+            check()
+            JSONObject().put("ok", done)
+        }
+        WearProtocol.Request.SHORTCUTS -> shortcuts()
+        WearProtocol.Request.PLAY_LIST -> JSONObject().put("ok", playList(request.optString("item")))
         else -> JSONObject().put("error", Lang.t("Unknown request"))
+    }
+
+    private suspend fun playItem(id: String) {
+        if (speaker == "watch") pickRedirectUntil = SystemClock.elapsedRealtime() + PICK_REDIRECT_MS
+        connected()?.setMediaItems(listOf(MediaItem.Builder().setMediaId(id).build()))
+    }
+
+    /** Plays the track list [list] from its first song, or mixed when shuffle is on. False when it has no songs. */
+    private suspend fun playList(list: String): Boolean {
+        if (!CarIds.hasShuffleRow(list)) return false
+        val first = children(list).firstOrNull { it.mediaMetadata.isPlayable == true && !CarIds.isAction(it.mediaId) } ?: return false
+        playItem(if (SongPlayer.currentState()?.shuffle?.value == true) CarIds.shuffle(list) else first.mediaId)
+        return true
+    }
+
+    private suspend fun shortcuts(): JSONObject {
+        LibraryPins.ensure(app)
+        val browser = connected() ?: throw IOException("No playback session")
+        val playlists = withTimeoutOrNull(25_000L) { browser.getChildren(CarIds.PLAYLISTS, 0, 1_000, null).await() } ?: throw IOException("No answer")
+        val rows = pinnedFirst(playlists.value.orEmpty(), LibraryPins.pinned)
+        val out = JSONArray().put(shortcut(CarIds.LIKED, Lang.t("Liked Songs"), "", false))
+        for ((item, pinned) in rows.take(SHORTCUTS)) {
+            val meta = item.mediaMetadata
+            out.put(shortcut(item.mediaId, meta.title?.toString().orEmpty(), meta.subtitle?.toString().orEmpty(), pinned))
+        }
+        return JSONObject().put("items", out)
+    }
+
+    private fun shortcut(id: String, title: String, subtitle: String, pinned: Boolean) =
+        JSONObject().put("id", id).put("title", title).put("subtitle", subtitle).put("playable", true).put("pinned", pinned)
+
+    /** [playlists] with those of the library's pins [pinned] at the front, in the order of the pins, and whether each is one. */
+    internal fun pinnedFirst(playlists: List<MediaItem>, pinned: List<String>): List<Pair<MediaItem, Boolean>> {
+        val places = playlists.associateWith { item ->
+            val id = CarIds.parsePlaylist(item.mediaId).orEmpty()
+            pinned.indexOf(LibraryUiItem.Entry(LibraryEntry(id, "", "", "", true)).stableKey)
+        }
+        val (front, rest) = playlists.partition { places.getValue(it) >= 0 }
+        return front.sortedBy { places.getValue(it) }.map { it to true } + rest.map { it to false }
     }
 
     private fun items(list: List<MediaItem>): JSONObject {

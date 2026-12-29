@@ -39,6 +39,7 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.input.RemoteInputIntentHelper
 import androidx.wear.input.wearableExtender
+import com.music.spotui.wear.NowState
 import com.music.spotui.wear.PhoneLink
 import com.music.spotui.wear.R
 import com.music.spotui.wear.WatchSettings
@@ -48,38 +49,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The phone's queue from the playing song on; a tap plays that row. */
-@Composable
-fun QueueScreen(onPicked: () -> Unit) {
-    val context = LocalContext.current
-    val now by PhoneLink.now.collectAsState()
-    val speaker by WatchSpeaker.state.collectAsState()
-    val current = if (now.onWatch && speaker.active && speaker.row >= 0) speaker.row else now.row
-    val tone = WearColors.coverTone(now.accent)
-    ListScreen(stringResource(R.string.up_next)) {
-        if (now.queue.isEmpty()) {
-            item { Message(stringResource(R.string.queue_empty), WearIcons.Queue) }
-        }
-        items(now.queue) { entry ->
-            val playingRow = entry.row == current
-            ListRow(
-                title = entry.title,
-                subtitle = entry.artist,
-                selected = playingRow,
-                accent = tone,
-                trailing = if (playingRow) {
-                    { PlayingBars(tone, if (now.onWatch) speaker.playing else now.playing) }
-                } else {
-                    null
-                },
-            ) {
-                PhoneLink.command(context, WearProtocol.Command.ROW + entry.row)
-                onPicked()
-            }
-        }
-    }
-}
-
 /** One entry of a library list the phone sent. */
 private data class LibraryEntry(
     val id: String,
@@ -87,6 +56,7 @@ private data class LibraryEntry(
     val subtitle: String,
     val browsable: Boolean,
     val playable: Boolean,
+    val pinned: Boolean,
 )
 
 private fun entriesOf(items: String): List<LibraryEntry> {
@@ -99,6 +69,7 @@ private fun entriesOf(items: String): List<LibraryEntry> {
             subtitle = row.optString("subtitle"),
             browsable = row.optBoolean("browsable"),
             playable = row.optBoolean("playable"),
+            pinned = row.optBoolean("pinned"),
         )
     }
 }
@@ -118,6 +89,22 @@ fun LibraryScreen(id: String, title: String, onOpen: (String, String) -> Unit, o
         emptyIcon = WearIcons.Folder,
         onOpen = onOpen,
         onPlayed = onPlayed,
+    )
+}
+
+/** Liked Songs and the playlists, with those pinned in the phone's library first; a tap plays one. */
+@Composable
+fun ShortcutsScreen(onPlayed: () -> Unit) {
+    EntriesScreen(
+        title = stringResource(R.string.playlists),
+        kind = WearProtocol.Request.SHORTCUTS,
+        argument = "for",
+        value = "watch",
+        empty = stringResource(R.string.nothing_here),
+        emptyIcon = WearIcons.Queue,
+        onOpen = { _, _ -> },
+        onPlayed = onPlayed,
+        play = WearProtocol.Request.PLAY_LIST,
     )
 }
 
@@ -181,7 +168,7 @@ private fun searchInput(label: String): Intent {
 
 /**
  * The entries the phone answers to a request of [kind] whose [argument] is [value], below [head].
- * A tap opens a folder or plays a song. Nothing is asked while [value] is empty. The answer is kept
+ * A tap opens a folder or plays an entry with a request of the kind [play]. Nothing is asked while [value] is empty. The answer is kept
  * with the page, so it is still there after the display was dimmed or a folder was opened.
  */
 @Composable
@@ -194,6 +181,7 @@ private fun EntriesScreen(
     emptyIcon: ImageVector,
     onOpen: (String, String) -> Unit,
     onPlayed: () -> Unit,
+    play: String = WearProtocol.Request.PLAY,
     head: ScalingLazyListScope.() -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -203,6 +191,7 @@ private fun EntriesScreen(
     var failed by remember(value) { mutableStateOf(false) }
     var attempt by remember(value) { mutableIntStateOf(0) }
     var starting by remember(value) { mutableStateOf("") }
+    var refused by remember(value) { mutableStateOf("") }
     LaunchedEffect(value, attempt) {
         if (value.isEmpty() || items != null) return@LaunchedEffect
         failed = false
@@ -223,16 +212,31 @@ private fun EntriesScreen(
             else -> items(entries) { entry ->
                 ListRow(
                     title = entry.title,
-                    subtitle = if (starting == entry.id) stringResource(R.string.starting_on_phone) else entry.subtitle,
-                    icon = if (entry.browsable) WearIcons.Folder else WearIcons.Note,
+                    subtitle = when (entry.id) {
+                        starting -> stringResource(R.string.starting_on_phone)
+                        refused -> stringResource(R.string.load_failed)
+                        else -> entry.subtitle
+                    },
+                    icon = when {
+                        entry.pinned -> WearIcons.Pin
+                        entry.browsable -> WearIcons.Folder
+                        play == WearProtocol.Request.PLAY_LIST -> WearIcons.Queue
+                        else -> WearIcons.Note
+                    },
                 ) {
                     if (entry.browsable) {
                         onOpen(entry.id, entry.title)
                     } else if (entry.playable) {
                         starting = entry.id
+                        refused = ""
                         scope.launch {
-                            PhoneLink.request(context, JSONObject().put("kind", WearProtocol.Request.PLAY).put("item", entry.id))
-                            onPlayed()
+                            val reply = PhoneLink.request(context, JSONObject().put("kind", play).put("item", entry.id))
+                            if (reply?.optBoolean("ok") == true) return@launch onPlayed()
+                            // Another entry may have been tapped since.
+                            if (starting == entry.id) {
+                                starting = ""
+                                refused = entry.id
+                            }
                         }
                     }
                 }
@@ -241,14 +245,25 @@ private fun EntriesScreen(
     }
 }
 
-/** Search, lyrics, library, recognition, output, shuffle, repeat and whether lyrics keep the screen on. */
+/** Search, lyrics, playlists, library, recognition, output, the sleep timer, shuffle, repeat and whether lyrics keep the screen on. */
 @Composable
-fun MoreScreen(onSearch: () -> Unit, onLyrics: () -> Unit, onLibrary: () -> Unit, onRecognize: () -> Unit, onOutput: () -> Unit) {
+fun MoreScreen(
+    onSearch: () -> Unit,
+    onLyrics: () -> Unit,
+    onPlaylists: () -> Unit,
+    onLibrary: () -> Unit,
+    onRecognize: () -> Unit,
+    onOutput: () -> Unit,
+    onSleep: () -> Unit,
+) {
     val context = LocalContext.current
     val now by PhoneLink.now.collectAsState()
     ListScreen("Spotishit") {
         item { ListRow(stringResource(R.string.search), stringResource(R.string.search_detail), WearIcons.Search, onClick = onSearch) }
         item { ListRow(stringResource(R.string.lyrics), stringResource(R.string.lyrics_detail), WearIcons.Lyrics, onClick = onLyrics) }
+        if (now.edits) {
+            item { ListRow(stringResource(R.string.playlists), icon = WearIcons.Queue, onClick = onPlaylists) }
+        }
         item { ListRow(stringResource(R.string.your_library), stringResource(R.string.library_detail), WearIcons.Library, onClick = onLibrary) }
         item { ListRow(stringResource(R.string.whats_this_song), stringResource(R.string.recognize_detail), WearIcons.Mic, onClick = onRecognize) }
         item {
@@ -258,6 +273,18 @@ fun MoreScreen(onSearch: () -> Unit, onLyrics: () -> Unit, onLibrary: () -> Unit
                 icon = if (now.onWatch) WearIcons.Watch else WearIcons.Phone,
                 onClick = onOutput,
             )
+        }
+        if (now.edits) {
+            item {
+                val sleep = sleepStatus(now)
+                ListRow(
+                    title = stringResource(R.string.sleep_timer),
+                    subtitle = sleep.short,
+                    icon = WearIcons.Timer,
+                    selected = sleep.mode != NowState.SLEEP_OFF,
+                    onClick = onSleep,
+                )
+            }
         }
         item {
             ListRow(
